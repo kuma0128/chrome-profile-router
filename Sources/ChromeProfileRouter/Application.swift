@@ -112,7 +112,8 @@ final class RouterDelegate: NSObject, NSApplicationDelegate {
             pendingLaunches += batches.count
             for batch in batches {
                 for plan in batch.plans {
-                    // The hash keeps visited hosts out of the system log but still correlates repeats.
+                    // The hash keeps visited hosts out of the system log. Equal hosts share a hash
+                    // within one launch, but not across launches.
                     logger.info("host=\(plan.host, privacy: .private(mask: .hash)) profile=\(plan.profileDirectory, privacy: .public)")
                 }
                 if let runningChrome, !runningChrome.isTerminated,
