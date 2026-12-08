@@ -5,7 +5,9 @@ let package = Package(
     name: "ChromeProfileRouter",
     platforms: [.macOS(.v13)],
     products: [.executable(name: "ChromeProfileRouter", targets: ["ChromeProfileRouter"])],
-    dependencies: [.package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.0")],
+    dependencies: [
+        .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.0"),
+    ],
     targets: [
         .target(name: "RouterCore"),
         .executableTarget(name: "ChromeProfileRouter", dependencies: [
