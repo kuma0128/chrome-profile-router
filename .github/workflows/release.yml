@@ -29,20 +29,12 @@ jobs:
           test "$RELEASE_TAG" = "v$version"
       - name: Build universal ZIP
         run: ./scripts/package.sh
-      - name: Sign update archive and feed
-        if: startsWith(github.ref, 'refs/tags/')
-        env:
-          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
-        run: |
-          test -n "$SPARKLE_PRIVATE_KEY"
-          ./scripts/appcast.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: release
+          name: package
           path: |
             dist/*.zip
             dist/*.sha256
-            dist/appcast.xml
           if-no-files-found: error
 
   test:
@@ -61,7 +53,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: release
+          name: package
           path: dist
       - name: Run tests
         run: ./scripts/test.sh
@@ -70,9 +62,45 @@ jobs:
           (cd dist && shasum -a 256 -c ./*.sha256)
           ./scripts/check-package.sh dist/*.zip
 
-  release:
+  # The signing key lives only in the release environment, which requires the maintainer's
+  # approval and accepts only v* tags. This job runs on a fresh runner, so code executed
+  # while building or testing cannot reach the key.
+  sign:
     if: startsWith(github.ref, 'refs/tags/')
     needs: test
+    runs-on: macos-15
+    timeout-minutes: 10
+    environment: release
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package
+          path: dist
+      - name: Check downloaded package
+        run: (cd dist && shasum -a 256 -c ./*.sha256)
+      - name: Fetch Sparkle tools
+        # Resolving downloads Sparkle's checksum-pinned binary artifact, including generate_appcast.
+        run: xcrun swift package resolve --scratch-path .build/universal-arm64
+      - name: Sign update archive and feed
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          test -n "$SPARKLE_PRIVATE_KEY"
+          ./scripts/appcast.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: appcast
+          path: dist/appcast.xml
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: sign
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -82,7 +110,11 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: release
+          name: package
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: appcast
           path: dist
       - name: Attest build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
