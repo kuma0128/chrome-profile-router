@@ -12,6 +12,12 @@ Requires **macOS 13 or later** and **Google Chrome**. The download supports both
 
 The app uses ad-hoc signing and is not notarized by Apple. If macOS blocks the first launch, open **System Settings → Privacy & Security → Open Anyway** after attempting to open it, only if you trust the download. See [Apple's instructions](https://support.apple.com/en-us/102445).
 
+Starting with **1.0.10**, each release ZIP has a GitHub build provenance attestation, and release files cannot be changed after publication. Before opening a new download, you can confirm that this repository's release workflow built it:
+
+```sh
+gh attestation verify Chrome-Profile-Router-<version>-universal.zip --repo kuma0128/chrome-profile-router
+```
+
 Starting with **1.0.5**, the app checks for updates about once a day while in use. In **1.0.8 and later**, automatic checks run quietly: they do not open windows, show a Dock icon, or request attention. If the management window is already open, an available update is shown in its status text. Open the app and choose **Check for Updates…** (**更新を確認…**) to download and install an update. Sparkle's update window also offers postponing or skipping a version. Settings are preserved.
 
 Open the app directly to check for updates at any time or turn automatic checks off. The app does not run an always-on background service, and installs only after you choose to update. Failed automatic checks do not block links. Updates and their feed are verified with an Ed25519 signature.
@@ -75,6 +81,12 @@ Use `--open URL [URL ...]` to open links, or `--config PATH` to use another conf
 
 Local HTML URLs may also use `file://localhost/path/page.html`; `localhost` is case-insensitive. File URLs with other hosts are rejected.
 
+Links are forwarded only to Google Chrome signed by Google. Web URLs whose host Chrome rejects, such as a host containing a percent-encoded `/` or `#`, are rejected instead of matched against rules.
+
+## Security
+
+Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
+
 ## Build from source
 
 Requires **Xcode Command Line Tools with Swift 6 or later** (`xcode-select --install`).
@@ -93,7 +105,7 @@ This builds for your Mac and installs the app in `~/Applications`. Use that path
 ./scripts/package.sh # Build a universal app and ZIP in dist/
 ```
 
-To publish a release, update the version and build number in `Resources/Info.plist`, commit, and push a matching `v<version>` tag. GitHub Actions builds the ZIP, tests it on Apple Silicon and Intel, signs the update and `appcast.xml`, and publishes all files to Releases. The app reads the feed from the latest release.
+To publish a release, update the version and build number in `Resources/Info.plist`, commit, and push a matching `v<version>` tag. GitHub Actions builds the ZIP, tests it on Apple Silicon and Intel, signs the update and `appcast.xml`, attests the ZIP's build provenance, and publishes all files to Releases. The app reads the feed from the latest release. Releases are immutable once published: their files and tag cannot be changed, so fix a bad release by publishing a new version. Dependabot proposes Sparkle and GitHub Actions updates.
 
 Before tagging, download the ZIP from the successful main-branch workflow and test that exact build on a Mac. Open the management window, choose **設定ファイルを開く…**, and confirm both that TextEdit opens the settings and that the router stays running and responds to **更新を確認…** afterward. Also check a missing `--config` path: dismissing the error must leave the router usable. A local build alone is insufficient because the local and CI Swift toolchains can differ. After publishing, install through the updater and repeat the settings check on the released app.
 

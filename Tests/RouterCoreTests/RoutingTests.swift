@@ -107,11 +107,13 @@ struct RoutingTests {
             #expect(try subdomains.plan(for: url).profileDirectory == "Profile 1")
         }
         for input in ["https://evilbücher.example/", "https://bücher.example.evil.example/",
-                      "https://bücher.example@evil.example/", "https://evil.example/?next=https://bücher.example/",
-                      "https://b%25C3%25BCcher.example/"] {
+                      "https://bücher.example@evil.example/", "https://evil.example/?next=https://bücher.example/"] {
             let url = try #require(URL(string: input))
             #expect(try subdomains.plan(for: url).profileDirectory == "Default", "\(input)")
         }
+        // Chrome decodes a host once, so a double-encoded host is invalid rather than a rule match.
+        let doubleEncoded = try #require(URL(string: "https://b%25C3%25BCcher.example/"))
+        #expect(throws: RoutingError.self) { try subdomains.plan(for: doubleEncoded) }
     }
 
     @Test(arguments: [
@@ -146,6 +148,32 @@ struct RoutingTests {
                 #expect(throws: (any Error).self) { try config.plan(for: url) }
             }
         }
+    }
+
+    @Test func hostsThatChromeRejectsDoNotMatchRules() throws {
+        let config = try configuration(host: "work.example.com")
+        // Foundation decodes these escapes in URL.host. Chrome rejects the decoded hosts.
+        for input in ["https://evil.example%2F.work.example.com/", "https://evil.example%23.work.example.com/",
+                      "https://evil.example%5C.work.example.com/", "https://evil.example%3F.work.example.com/",
+                      "https://evil.example%40work.example.com/", "https://evil.example%3A.work.example.com/",
+                      "https://evil.example%20.work.example.com/", "https://evil.example%00.work.example.com/",
+                      "https://evil.example%25.work.example.com/", "https://evil.example%7C.work.example.com/",
+                      "http://[fe80::1%25en0]/"] {
+            let url = try #require(URL(string: input))
+            #expect(throws: RoutingError.self, "\(input)") { try config.plan(for: url) }
+        }
+    }
+
+    @Test func addressesAndUncommonHostnamesStillOpen() throws {
+        let config = try configuration(host: "work.example.com")
+        for input in ["http://[::1]:8080/", "http://[2001:DB8::1]/", "http://192.168.0.1/",
+                      "http://localhost:3000/", "http://build_server.internal/",
+                      "https://evil.example%E3%80%82work.example.com/"] {
+            let url = try #require(URL(string: input))
+            #expect(throws: Never.self, "\(input)") { try config.plan(for: url) }
+        }
+        let plan = try config.plan(for: #require(URL(string: "https://team.work.example.com/")))
+        #expect(plan.profileDirectory == "Profile 1")
     }
 
     @Test func localHTMLUsesDefaultProfile() throws {

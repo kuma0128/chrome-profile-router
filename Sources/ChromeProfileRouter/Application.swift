@@ -102,17 +102,18 @@ final class RouterDelegate: NSObject, NSApplicationDelegate {
             let configuration = try store.load()
             // Validate the entire batch before opening any of its URLs.
             let plans = try urls.map { try configuration.plan(for: $0) }
-            guard let chromeURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.Chrome") else {
+            // Use only Google-signed Chrome. Forward through the running browser's own bundle,
+            // which can differ from the copy Launch Services prefers.
+            let runningChrome = ChromeApplication.running()
+            guard let chromeURL = runningChrome?.bundleURL ?? ChromeApplication.installed() else {
                 throw RoutingError.invalidConfiguration(String(localized: "Google Chrome could not be found."))
             }
-            let runningChrome = NSRunningApplication.runningApplications(withBundleIdentifier: "com.google.Chrome")
-                .filter { !$0.isTerminated }
-                .min { ($0.launchDate ?? .distantPast) < ($1.launchDate ?? .distantPast) }
             let batches = LaunchBatch.grouping(plans)
             pendingLaunches += batches.count
             for batch in batches {
                 for plan in batch.plans {
-                    logger.info("host=\(plan.host, privacy: .public) profile=\(plan.profileDirectory, privacy: .public)")
+                    // The hash keeps visited hosts out of the system log but still correlates repeats.
+                    logger.info("host=\(plan.host, privacy: .private(mask: .hash)) profile=\(plan.profileDirectory, privacy: .public)")
                 }
                 if let runningChrome, !runningChrome.isTerminated,
                    let executableURL = Bundle(url: chromeURL)?.executableURL {

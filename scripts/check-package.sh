@@ -52,6 +52,13 @@ for index in 4 5; do
 done
 test "$(plutil -extract 2.host raw "$check_dir/international-route.json")" = 'xn--r8jz45g.xn--zckzah'
 test "$(plutil -extract 2.arguments.1 raw "$check_dir/international-route.json")" = "$encoded_url"
+# A host that only matches after Foundation decodes "/" is invalid in Chrome and must not be routed.
+if CFFIXED_USER_HOME="$test_user_dir" "$router" -AppleLanguages '(en)' --config "$project_dir/config.json" \
+    --resolve 'https://evil.example%2F.docs.example.org/' > "$check_dir/rejected-host.log" 2>&1; then
+    printf 'A host that Chrome rejects was unexpectedly routed.\n' >&2
+    exit 1
+fi
+grep -Fq 'Only http/https URLs and local HTML files can be opened.' "$check_dir/rejected-host.log"
 # Invalid user settings must be reported, never silently replaced by the sample.
 printf 'invalid JSON\n' > "$config"
 if CFFIXED_USER_HOME="$test_user_dir" "$router" --check-config > "$check_dir/invalid-settings.log" 2>&1; then

@@ -72,6 +72,11 @@ public struct RoutingConfiguration: Decodable, Sendable {
             throw RoutingError.unsupportedURL
         }
         let host = isWebURL ? Self.normalizedHost(url.host!) : ""
+        // Foundation decodes percent escapes in URL.host, so it can return a host that
+        // Chrome rejects. Reject it here instead of matching it against a rule.
+        if isWebURL, !Self.isOpenableHost(host) {
+            throw RoutingError.unsupportedURL
+        }
         let rule = rules.first {
             let expected = Self.normalizedHost($0.host)
             return isWebURL && (host == expected || ($0.includeSubdomains && host.hasSuffix("." + expected)))
@@ -96,6 +101,19 @@ public struct RoutingConfiguration: Decodable, Sendable {
             value = (components.encodedHost ?? host).lowercased()
         }
         return value.hasSuffix(".") ? String(value.dropLast()) : value
+    }
+
+    private static func isOpenableHost(_ host: String) -> Bool {
+        // The URL Standard's forbidden domain code points, except ":": C0 controls, space,
+        // DEL, and delimiters. Rejecting "%" also rejects IPv6 zone IDs, which Chrome does not open.
+        let hasForbiddenCharacter = host.unicodeScalars.contains {
+            $0.value <= 0x20 || $0.value == 0x7F || #"#%/<>?@[\]^|"#.unicodeScalars.contains($0)
+        }
+        guard !hasForbiddenCharacter else { return false }
+        // URL.host omits IPv6 brackets. Otherwise, a host cannot contain ":".
+        guard host.contains(":") else { return true }
+        var address = in6_addr()
+        return inet_pton(AF_INET6, host, &address) == 1
     }
 }
 
